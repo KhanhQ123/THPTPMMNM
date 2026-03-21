@@ -11,12 +11,11 @@ class ProductModel
 
     public function getProducts()
     {
-        $query = "SELECT p.id, p.name, p.description, p.price, p.image, c.name as category_name 
-        FROM " . $this->table_name . " p LEFT JOIN category c ON p.category_id = c.id";
+        // Chỉ lấy sản phẩm có status = 1
+        $query = "SELECT * FROM " . $this->table_name . " WHERE status = 1 ORDER BY id DESC";
         $stmt = $this->conn->prepare($query);
         $stmt->execute();
-        $result = $stmt->fetchAll(PDO::FETCH_OBJ);
-        return $result;
+        return $stmt->fetchAll(PDO::FETCH_OBJ);
     }
 
     public function getProductById($id)
@@ -105,25 +104,26 @@ class ProductModel
 
     public function deleteProduct($id)
     {
-        $query = "DELETE FROM " . $this->table_name . " WHERE id=:id";
+        // Thay vì DELETE, chúng ta UPDATE status về 0
+        $query = "UPDATE " . $this->table_name . " SET status = 0 WHERE id = :id";
         $stmt = $this->conn->prepare($query);
         $stmt->bindParam(':id', $id);
-        if ($stmt->execute()) {
-            return true;
-        }
-        return false;
+        return $stmt->execute();
     }
 
     public function getProductsByCategory($category_id)
     {
-        // Sử dụng JOIN để lấy luôn tên danh mục nếu cần hiển thị trên Card sản phẩm
+        // 1. Viết câu SQL có JOIN để lấy luôn tên danh mục và lọc status = 1
         $query = "SELECT p.*, c.name as category_name 
-              FROM product p 
+              FROM " . $this->table_name . " p 
               JOIN category c ON p.category_id = c.id 
-              WHERE p.category_id = :category_id";
+              WHERE p.category_id = :category_id AND p.status = 1";
 
         $stmt = $this->conn->prepare($query);
+
+        // 2. Bind đúng tên biến đã đặt trong câu SQL
         $stmt->bindParam(':category_id', $category_id);
+
         $stmt->execute();
         return $stmt->fetchAll(PDO::FETCH_OBJ);
     }

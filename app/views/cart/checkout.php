@@ -2,7 +2,7 @@
 
 <style>
     .checkout-container {
-        max-width: 900px;
+        max-width: 1000px;
         margin: 40px auto;
     }
 
@@ -25,84 +25,126 @@
 
     .order-summary {
         background-color: #f8f9fa;
-        border-radius: 12px;
-        padding: 20px;
+        border-radius: 15px;
+        padding: 25px;
+        position: sticky;
+        top: 100px;
     }
 
     .btn-checkout {
-        border-radius: 8px;
-        padding: 12px;
-        font-weight: 600;
+        border-radius: 10px;
+        padding: 15px;
+        font-weight: 700;
         transition: all 0.3s;
+        text-transform: uppercase;
+        letter-spacing: 1px;
+    }
+
+    .product-item-sm {
+        border-bottom: 1px solid #eee;
+        padding: 10px 0;
+    }
+
+    .product-item-sm:last-child {
+        border-bottom: none;
     }
 </style>
 
 <div class="container checkout-container">
-    <h2 class="mb-4" style="font-weight: 700;">Xác nhận thanh toán</h2>
+    <nav aria-label="breadcrumb">
+        <ol class="breadcrumb bg-transparent p-0 mb-4">
+            <li class="breadcrumb-item"><a href="/webbanhang/Product/cart">Giỏ hàng</a></li>
+            <li class="breadcrumb-item active" aria-current="page">Thanh toán</li>
+        </ol>
+    </nav>
+
+    <h2 class="mb-4" style="font-weight: 800;"><i class="fas fa-check-circle text-success mr-2"></i>Xác nhận đơn hàng</h2>
 
     <div class="row">
         <div class="col-md-7">
-            <div class="card card-checkout">
+            <div class="card card-checkout shadow-sm">
                 <div class="card-body p-4">
-                    <h5 class="mb-4 font-weight-bold">Thông tin giao hàng</h5>
+                    <h5 class="mb-4 font-weight-bold"><i class="fas fa-map-marker-alt text-primary mr-2"></i>Thông tin giao hàng</h5>
+
                     <form method="POST" action="/webbanhang/Product/processCheckout" id="checkoutForm">
-                        <div class="form-group">
-                            <label for="name" class="small font-weight-bold">Họ và tên</label>
-                            <input type="text" class="form-control" id="name" name="name" placeholder="Nguyễn Văn A" required>
+
+                        <?php if (isset($_POST['selected_items'])): ?>
+                            <?php foreach ($_POST['selected_items'] as $itemId): ?>
+                                <input type="hidden" name="selected_items[]" value="<?php echo htmlspecialchars($itemId); ?>">
+                            <?php endforeach; ?>
+                        <?php endif; ?>
+
+                        <div class="form-group mb-3">
+                            <label for="name" class="small font-weight-bold text-muted">HỌ VÀ TÊN NGƯỜI NHẬN</label>
+                            <input type="text" class="form-control" id="name" name="name" placeholder="Nhập họ tên đầy đủ" required>
                         </div>
 
-                        <div class="form-group">
-                            <label for="phone" class="small font-weight-bold">Số điện thoại</label>
+                        <div class="form-group mb-3">
+                            <label for="phone" class="small font-weight-bold text-muted">SỐ ĐIỆN THOẠI</label>
                             <input type="text" class="form-control" id="phone" name="phone" placeholder="Ví dụ: 0912345678" required>
-                            <small id="phoneError" class="text-danger d-none">Số điện thoại phải từ 10-11 chữ số.</small>
+                            <small id="phoneError" class="text-danger d-none mt-1">Số điện thoại không hợp lệ (10-11 chữ số).</small>
                         </div>
 
-                        <div class="form-group">
-                            <label for="address" class="small font-weight-bold">Địa chỉ nhận hàng</label>
-                            <textarea class="form-control" id="address" name="address" rows="3" placeholder="Số nhà, tên đường, phường/xã..." required></textarea>
-                            <small id="addressError" class="text-danger d-none">Địa chỉ quá ngắn (tối thiểu 10 ký tự).</small>
+                        <div class="form-group mb-4">
+                            <label for="address" class="small font-weight-bold text-muted">ĐỊA CHỈ CHI TIẾT</label>
+                            <textarea class="form-control" id="address" name="address" rows="3" placeholder="Số nhà, tên đường..." required></textarea>
+                            <small id="addressError" class="text-danger d-none mt-1">Vui lòng nhập địa chỉ cụ thể hơn (tối thiểu 10 ký tự).</small>
                         </div>
 
-                        <button type="submit" class="btn btn-primary btn-block btn-checkout shadow-sm mt-4">
-                            Xác nhận đặt hàng
-                        </button>
+                        <hr>
+                        <button type="submit" class="btn btn-primary btn-block btn-checkout shadow mt-2">Xác nhận đặt hàng</button>
                     </form>
                 </div>
             </div>
-            <a href="/webbanhang/Product/cart" class="btn btn-link text-muted mt-3 p-0">
-                <i class="fas fa-chevron-left"></i> Quay lại giỏ hàng
-            </a>
         </div>
 
         <div class="col-md-5">
-            <div class="order-summary shadow-sm">
-                <h5 class="font-weight-bold mb-3">Đơn hàng của bạn</h5>
-                <hr>
-                <?php
-                $total = 0;
-                if (isset($_SESSION['cart'])):
-                    foreach ($_SESSION['cart'] as $item):
-                        $subtotal = $item->price * $item->quantity;
-                        $total += $subtotal;
-                ?>
-                        <div class="d-flex justify-content-between mb-2">
-                            <span class="text-muted small"><?php echo $item->name; ?> (x<?php echo $item->quantity; ?>)</span>
-                            <span class="small font-weight-bold"><?php echo number_format($subtotal, 0, ',', '.'); ?>đ</span>
-                        </div>
-                <?php
-                    endforeach;
-                endif;
-                ?>
-                <hr>
-                <div class="d-flex justify-content-between align-items-center">
-                    <span class="font-weight-bold">Tổng thanh toán:</span>
-                    <span class="text-danger font-weight-bold" style="font-size: 1.2rem;">
-                        <?php echo number_format($total, 0, ',', '.'); ?> VND
-                    </span>
+            <div class="order-summary shadow-sm border-0">
+                <h5 class="font-weight-bold mb-3">Sản phẩm thanh toán</h5>
+                <div class="product-list-checkout">
+                    <?php
+                    $total = 0;
+                    $userId = $_SESSION['user_id'] ?? null;
+                    $cart = ($userId && isset($_SESSION['cart'][$userId])) ? $_SESSION['cart'][$userId] : [];
+
+                    // Lấy mảng ID sản phẩm đã chọn từ POST
+                    $selectedIds = $_POST['selected_items'] ?? [];
+
+                    if (!empty($cart)):
+                        foreach ($cart as $id => $item):
+                            // CHỈ HIỂN THỊ SẢN PHẨM NẰM TRONG DANH SÁCH ĐÃ CHỌN
+                            if (!in_array($id, $selectedIds)) continue;
+
+                            $subtotal = $item->price * $item->quantity;
+                            $total += $subtotal;
+                    ?>
+                            <div class="d-flex justify-content-between align-items-center product-item-sm">
+                                <div class="d-flex align-items-center">
+                                    <img src="/webbanhang/public/images/<?php echo $item->image ?? 'default.jpg'; ?>"
+                                        style="width: 45px; height: 45px; object-fit: cover; border-radius: 5px;" class="mr-2 border">
+                                    <div>
+                                        <div class="small font-weight-bold text-dark text-truncate" style="max-width: 150px;">
+                                            <?php echo htmlspecialchars($item->name); ?>
+                                        </div>
+                                        <small class="text-muted">x<?php echo $item->quantity; ?></small>
+                                    </div>
+                                </div>
+                                <span class="small font-weight-bold"><?php echo number_format($subtotal, 0, ',', '.'); ?>đ</span>
+                            </div>
+                    <?php
+                        endforeach;
+                    endif;
+                    ?>
                 </div>
-                <p class="text-muted small mt-3 font-italic">
-                    <i class="fas fa-truck mr-1"></i> Miễn phí vận chuyển cho đơn hàng này.
-                </p>
+
+                <div class="mt-4 pt-3 border-top">
+                    <div class="d-flex justify-content-between align-items-center">
+                        <span class="font-weight-bold h5 mb-0">Tổng cộng:</span>
+                        <span class="text-danger font-weight-bold h4 mb-0">
+                            <?php echo number_format($total, 0, ',', '.'); ?>đ
+                        </span>
+                    </div>
+                </div>
             </div>
         </div>
     </div>
@@ -111,33 +153,24 @@
 <script>
     document.getElementById('checkoutForm').onsubmit = function(e) {
         let isValid = true;
-
-        // Kiểm tra số điện thoại (Chỉ lấy số, độ dài 10-11)
         const phone = document.getElementById('phone').value.trim();
-        const phoneRegex = /^[0-9]{10,11}$/;
-        const phoneError = document.getElementById('phoneError');
+        const address = document.getElementById('address').value.trim();
 
-        if (!phoneRegex.test(phone)) {
-            phoneError.classList.remove('d-none');
+        if (!/^[0-9]{10,11}$/.test(phone)) {
+            document.getElementById('phoneError').classList.remove('d-none');
             isValid = false;
         } else {
-            phoneError.classList.add('d-none');
+            document.getElementById('phoneError').classList.add('d-none');
         }
-
-        // Kiểm tra địa chỉ (tối thiểu 10 ký tự)
-        const address = document.getElementById('address').value.trim();
-        const addressError = document.getElementById('addressError');
 
         if (address.length < 10) {
-            addressError.classList.remove('d-none');
+            document.getElementById('addressError').classList.remove('d-none');
             isValid = false;
         } else {
-            addressError.classList.add('d-none');
+            document.getElementById('addressError').classList.add('d-none');
         }
 
-        if (!isValid) {
-            e.preventDefault(); // Ngăn form gửi đi nếu lỗi
-        }
+        if (!isValid) e.preventDefault();
     };
 </script>
 

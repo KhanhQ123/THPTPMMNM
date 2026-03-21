@@ -29,11 +29,12 @@ class ProductController
     {
         $product = $this->productModel->getProductById($id);
 
-        if ($product) {
-            include 'app/views/product/show.php';
-        } else {
-            echo "Không thấy sản phẩm.";
+        // Kiểm tra sản phẩm tồn tại và đang kinh doanh (status = 1)
+        if (!$product || $product->status == 0) {
+            echo "<script>alert('Sản phẩm này hiện không còn kinh doanh.'); window.location.href='/webbanhang/Product';</script>";
+            return;
         }
+        include 'app/views/product/show.php';
     }
 
     public function add()
@@ -109,10 +110,13 @@ class ProductController
 
     public function delete($id)
     {
+        // Gọi hàm deleteProduct (bây giờ đã là lệnh Update status)
         if ($this->productModel->deleteProduct($id)) {
+            // Sau khi "ẩn" sản phẩm, quay về danh sách
             header('Location: /webbanhang/Product');
+            exit;
         } else {
-            echo "Đã xảy ra lỗi khi xoá sản phẩm.";
+            echo "Đã xảy ra lỗi khi ngừng bán sản phẩm.";
         }
     }
 
@@ -137,40 +141,8 @@ class ProductController
 
         return null; // Trả về null nếu upload thất bại
     }
-    // 1. Hiển thị trang giỏ hàng
-    public function cart()
-    {
-        $cart = $_SESSION['cart'] ?? [];
-        include 'app/views/cart/cart.php';
-    }
 
-    // 2. Thêm sản phẩm vào giỏ hàng
-    public function addToCart($id)
-    {
-        $product = $this->productModel->getProductById($id);
-
-        if (!$product) {
-            header('Location: /webbanhang/Product');
-            exit;
-        }
-
-        // Khởi tạo giỏ hàng nếu chưa có
-        if (!isset($_SESSION['cart'])) {
-            $_SESSION['cart'] = [];
-        }
-
-        // Nếu sản phẩm đã có, tăng số lượng, nếu chưa thì thêm mới
-        if (isset($_SESSION['cart'][$id])) {
-            $_SESSION['cart'][$id]->quantity++;
-        } else {
-            $product->quantity = 1;
-            $_SESSION['cart'][$id] = $product;
-        }
-
-        header('Location: /webbanhang/Product/cart');
-    }
-
-    // 3. Hiển thị trang thanh toán
+    // Hiển thị trang thanh toán
     public function checkout()
     {
         $cart = $_SESSION['cart'] ?? [];
@@ -181,44 +153,120 @@ class ProductController
         include 'app/views/cart/checkout.php';
     }
 
-    // 4. Xử lý lưu đơn hàng (Logic cơ bản)
+
+    // 3. Xử lý thanh toán (Cập nhật logic lấy giỏ hàng của User)
     public function processCheckout()
     {
         if ($_SERVER['REQUEST_METHOD'] == 'POST') {
+            $userId = $_SESSION['user_id'] ?? null;
+            // Lấy danh sách ID các sản phẩm được tick chọn từ Form
+            $selectedIds = $_POST['selected_items'] ?? [];
+
+            if (!$userId || empty($selectedIds) || !isset($_SESSION['cart'][$userId])) {
+                header('Location: /webbanhang/Product/cart');
+                exit;
+            }
+
             $name = $_POST['name'];
             $address = $_POST['address'];
             $phone = $_POST['phone'];
-            $cart = $_SESSION['cart'];
+
+            $fullCart = $_SESSION['cart'][$userId];
             $total = 0;
+            $itemsToOrder = [];
 
-            foreach ($cart as $item) {
-                $total += $item->price * $item->quantity;
+            // 1. Lọc ra những sản phẩm thực sự được chọn và tính tiền
+            foreach ($selectedIds as $id) {
+                if (isset($fullCart[$id])) {
+                    $item = $fullCart[$id];
+                    // Kiểm tra thêm status nếu cần để đảm bảo an toàn
+                    if (!isset($item->status) || $item->status == 1) {
+                        $total += $item->price * $item->quantity;
+                        $itemsToOrder[$id] = $item;
+                    }
+                }
             }
 
-            // 1. Lưu vào bảng orders
-            $orderId = $this->orderModel->createOrder($name, $address, $phone, $total);
+            if (empty($itemsToOrder)) {
+                header('Location: /webbanhang/Product/cart');
+                exit;
+            }
 
-            // 2. Lưu chi tiết vào bảng order_details
-            foreach ($cart as $id => $item) {
+            // 2. Tạo đơn hàng (nhớ truyền $userId nếu bạn đã sửa Model như bước trước)
+            $orderId = $this->orderModel->createOrder($userId, $name, $address, $phone, $total);
+
+            // 3. Lưu chi tiết đơn hàng và XÓA sản phẩm đó khỏi giỏ hàng
+            foreach ($itemsToOrder as $id => $item) {
                 $this->orderModel->createOrderDetail($orderId, $id, $item->quantity, $item->price);
+
+                // Chỉ xóa sản phẩm đã mua khỏi giỏ hàng, các món không chọn vẫn ở lại
+                unset($_SESSION['cart'][$userId][$id]);
             }
 
-            unset($_SESSION['cart']);
-
-            // SỬA TẠI ĐÂY: Chuyển hướng đến trang xác nhận thay vì trang lịch sử
             header('Location: /webbanhang/Product/orderConfirmation/' . $orderId);
-            exit(); // Luôn luôn dùng exit sau header redirect
+            exit();
         }
     }
 
+    public function cart()
+    {
+        $userId = $_SESSION['user_id'] ?? null;
+        $cart = ($userId && isset($_SESSION['cart'][$userId])) ? $_SESSION['cart'][$userId] : [];
+
+        // Đồng bộ lại status từ Database cho từng sản phẩm trong giỏ hàng
+        foreach ($cart as $id => $item) {
+            $latestProduct = $this->productModel->getProductById($id);
+            if ($latestProduct) {
+                // Cập nhật status mới nhất từ DB vào giỏ hàng trong Session
+                $_SESSION['cart'][$userId][$id]->status = $latestProduct->status;
+            } else {
+                // Nếu sản phẩm bị xóa hoàn toàn khỏi DB (hiếm gặp)
+                $_SESSION['cart'][$userId][$id]->status = 0;
+            }
+        }
+
+        $cart = $_SESSION['cart'][$userId] ?? [];
+        include 'app/views/cart/cart.php';
+    }
+
+    public function addToCart($id)
+    {
+        $userId = $_SESSION['user_id'] ?? null;
+        if (!$userId) {
+            header('Location: /webbanhang/account/login');
+            exit;
+        }
+
+        $product = $this->productModel->getProductById($id);
+        // Chặn nếu sản phẩm không tồn tại hoặc đã bị ẩn
+        if (!$product || $product->status == 0) {
+            header('Location: /webbanhang/Product');
+            exit;
+        }
+
+        if (!isset($_SESSION['cart'][$userId])) {
+            $_SESSION['cart'][$userId] = [];
+        }
+
+        if (isset($_SESSION['cart'][$userId][$id])) {
+            $_SESSION['cart'][$userId][$id]->quantity++;
+        } else {
+            $product->quantity = 1;
+            $_SESSION['cart'][$userId][$id] = $product;
+        }
+
+        header('Location: /webbanhang/Product/cart');
+        exit;
+    }
 
     public function removeFromCart($id)
     {
-        if (isset($_SESSION['cart'][$id])) {
-            if ($_SESSION['cart'][$id]->quantity > 1) {
-                $_SESSION['cart'][$id]->quantity--;
+        $userId = $_SESSION['user_id'] ?? null;
+        if ($userId && isset($_SESSION['cart'][$userId][$id])) {
+            if ($_SESSION['cart'][$userId][$id]->quantity > 1) {
+                $_SESSION['cart'][$userId][$id]->quantity--;
             } else {
-                unset($_SESSION['cart'][$id]);
+                unset($_SESSION['cart'][$userId][$id]);
             }
         }
         header('Location: /webbanhang/Product/cart');
@@ -227,8 +275,9 @@ class ProductController
 
     public function clearItem($id)
     {
-        if (isset($_SESSION['cart'][$id])) {
-            unset($_SESSION['cart'][$id]);
+        $userId = $_SESSION['user_id'] ?? null;
+        if ($userId && isset($_SESSION['cart'][$userId][$id])) {
+            unset($_SESSION['cart'][$userId][$id]);
         }
         header('Location: /webbanhang/Product/cart');
         exit;
@@ -236,9 +285,22 @@ class ProductController
 
     public function history()
     {
-        // Trong thực tế, bạn sẽ lấy đơn hàng theo User ID. 
-        // Ở đây mình lấy tất cả đơn hàng để làm mẫu.
-        $orders = $this->orderModel->getAllOrders();
+        $userId = $_SESSION['user_id'] ?? null;
+        $role = $_SESSION['role'] ?? 'user';
+
+        if (!$userId) {
+            header('Location: /webbanhang/account/login');
+            exit;
+        }
+
+        if ($role == 'admin') {
+            // Admin xem toàn bộ đơn hàng của hệ thống
+            $orders = $this->orderModel->getAllOrders();
+        } else {
+            // User chỉ xem đơn hàng của mình (Bạn cần thêm hàm này vào OrderModel)
+            $orders = $this->orderModel->getOrdersByUserId($userId);
+        }
+
         include 'app/views/cart/history.php';
     }
 
@@ -288,6 +350,62 @@ class ProductController
             header('Location: /webbanhang/Product/history?message=cancelled');
         } else {
             header('Location: /webbanhang/Product/history?error=failed');
+        }
+        exit;
+    }
+
+    public function updateOrderStatus()
+    {
+        // 1. Kiểm tra quyền Admin
+        if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_SESSION['role']) && $_SESSION['role'] == 'admin') {
+
+            $orderId = $_POST['order_id'] ?? null;
+            $status = $_POST['status'] ?? null;
+
+            if ($orderId && $status) {
+                // 2. Gọi Model cập nhật
+                $result = $this->orderModel->updateStatus($orderId, $status);
+
+                // 3. QUAN TRỌNG: Phải Redirect về lại trang danh sách
+                if ($result) {
+                    header('Location: /webbanhang/Product/history?message=updated');
+                    exit(); // Luôn dùng exit sau header Location
+                } else {
+                    echo "Lỗi: Không thể cập nhật trạng thái đơn hàng.";
+                }
+            }
+        } else {
+            // Nếu không phải POST hoặc không phải Admin
+            header('Location: /webbanhang/Product/history');
+            exit();
+        }
+    }
+
+    public function returnOrder($id)
+    {
+        $userId = $_SESSION['user_id'] ?? null;
+        if (!$userId) {
+            header('Location: /webbanhang/account/login');
+            exit;
+        }
+
+        // 1. Lấy thông tin đơn hàng để kiểm tra quyền sở hữu
+        $order = $this->orderModel->getOrderById($id);
+
+        // 2. Chỉ cho phép trả hàng nếu đúng là chủ đơn hàng và trạng thái là 'Delivered'
+        if ($order && $order->user_id == $userId && $order->status == 'Delivered') {
+
+            // Tái sử dụng hàm updateStatus của Admin để chuyển trạng thái
+            $result = $this->orderModel->updateStatus($id, 'ReturnRequested');
+
+            if ($result) {
+                header('Location: /webbanhang/Product/history?message=return_requested');
+            } else {
+                header('Location: /webbanhang/Product/history?error=failed');
+            }
+        } else {
+            // Nếu không đủ điều kiện (ví dụ đơn chưa giao xong đã bấm trả hàng qua URL)
+            header('Location: /webbanhang/Product/history');
         }
         exit;
     }
